@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
@@ -21,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -37,18 +36,10 @@ import com.girish.todoapplication.viewmodel.TaskViewModel
 
 @Composable
 fun TodoScreen(viewModel: TaskViewModel) {
-    // 1. Observe the StateFlow from Room
-    // collectAsStateWithLifecycle() is the best practice for Android
     val taskList by viewModel.taskList.collectAsState(initial = emptyList())
-
-    // This tracks what's currently typed in the top bar
     var textInput by remember { mutableStateOf("") }
-    val editingTask = viewModel.editingTask
-
-    // 2. Sync the top bar text whenever the 'editingTask' changes
 
     Column(modifier = Modifier.padding(16.dp).padding(top = 24.dp)) {
-        // TOP INPUT AREA (Handles both Create and Update)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -57,77 +48,94 @@ fun TodoScreen(viewModel: TaskViewModel) {
             TextField(
                 value = textInput,
                 onValueChange = { textInput = it },
-                modifier = Modifier.weight(1f),
-                label = { ("Add Task" ) }
+                modifier = Modifier.weight(1f).testTag("task_input"),
+                label = { Text("Add Task") }
             )
-            Button(onClick = {
-                viewModel.saveTask(textInput)
-                textInput = "" // Clear after save
-            }) {
+            Button(
+                onClick = {
+                    if (textInput.isNotBlank()) {
+                        viewModel.saveTask(textInput)
+                        textInput = ""
+                    }
+                },
+                modifier = Modifier.testTag("add_button")
+            ) {
                 Text("Add")
             }
-
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // LIST AREA
-        LazyColumn {
+        LazyColumn(modifier = Modifier.testTag("task_list")) {
             items(taskList, key = { it.id }) { task ->
                 TaskItem(
                     task = task,
                     onToggle = { viewModel.toggleTaskCompletion(task) },
                     onDelete = { viewModel.deleteTask(task) },
-                    onEditClick = { viewModel.setEditMode(task) } // Pass task to top bar
+                    onUpdate = { newTitle -> viewModel.updateTaskTitle(task, newTitle) }
                 )
             }
         }
     }
 }
 
-
 @Composable
 fun TaskItem(
     task: Task,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
-    onEditClick: () -> Unit // New callback for the new title
+    onUpdate: (String) -> Unit
 ) {
     var isEditing by remember { mutableStateOf(false) }
     var editedTitle by remember { mutableStateOf(task.title) }
 
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle() })
+    Row(
+        verticalAlignment = Alignment.CenterVertically, 
+        modifier = Modifier.fillMaxWidth().testTag("task_item_${task.title}")
+    ) {
+        Checkbox(
+            checked = task.isCompleted, 
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.testTag("checkbox_${task.title}")
+        )
 
         if (isEditing) {
             TextField(
                 value = editedTitle,
                 onValueChange = { editedTitle = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).testTag("edit_input_${task.title}"),
                 trailingIcon = {
-                    IconButton(onClick = {
-                        onEditClick()
-                        isEditing = false
-                    }) {
+                    IconButton(
+                        onClick = {
+                            onUpdate(editedTitle)
+                            isEditing = false
+                        },
+                        modifier = Modifier.testTag("save_button_${task.title}")
+                    ) {
                         Icon(Icons.Default.Check, contentDescription = "Save")
                     }
                 }
             )
         } else {
-            // View Mode: Show Text
             Text(
                 text = task.title,
                 modifier = Modifier.weight(1f),
                 style = if (task.isCompleted) TextStyle(textDecoration = TextDecoration.LineThrough) else TextStyle.Default
             )
             if(!task.isCompleted){
-                IconButton(onClick = { isEditing = true }) {
+                IconButton(
+                    onClick = { isEditing = true },
+                    modifier = Modifier.testTag("edit_button_${task.title}")
+                ) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit")
                 }
             }
         }
 
-        IconButton(onClick = onDelete) {
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.testTag("delete_button_${task.title}")
+        ) {
             Icon(Icons.Default.Delete, contentDescription = "Delete")
         }
     }
